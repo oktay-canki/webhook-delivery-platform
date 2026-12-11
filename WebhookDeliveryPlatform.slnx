@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/Scripts/">
+    <File Path="scripts/start-dev.ps1" />
+    <File Path="scripts/stop-dev.ps1" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".dockerignore" />
+    <File Path=".editorconfig" />
+    <File Path=".env" />
+    <File Path=".env.example" />
+    <File Path=".gitignore" />
+    <File Path="ARCHITECTURE.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="docker-compose.override.yml" />
+    <File Path="docker-compose.yml" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/WebhookDeliveryPlatform.Api/WebhookDeliveryPlatform.Api.csproj" />
+    <Project Path="src/WebhookDeliveryPlatform.Core/WebhookDeliveryPlatform.Core.csproj" />
+    <Project Path="src/WebhookDeliveryPlatform.Worker/WebhookDeliveryPlatform.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WebhookDeliveryPlatform.ArchitectureTests/WebhookDeliveryPlatform.ArchitectureTests.csproj" />
+    <Project Path="tests/WebhookDeliveryPlatform.IntegrationTests/WebhookDeliveryPlatform.IntegrationTests.csproj" />
+    <Project Path="tests/WebhookDeliveryPlatform.UnitTests/WebhookDeliveryPlatform.UnitTests.csproj" />
+  </Folder>
+</Solution>

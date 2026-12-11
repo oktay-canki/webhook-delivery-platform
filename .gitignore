@@ -1,0 +1,136 @@
+
+# ==========================================
+# .NET / C#
+# ==========================================
+
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Dd]ebug/
+[Rr]elease/
+[Aa]rtifacts/
+x64/
+x86/
+[Aa]rm/
+[Aa]rm64/
+[Tt]est[Rr]esults/
+[Bb]uild[Ll]og.*
+
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.cache
+*.tmp
+*.temp
+*.pidb
+*.svclog
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.VC.VC.opendb
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+
+# ==========================================
+# IDEs / Editors
+# ==========================================
+
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# Visual Studio Code
+.history/
+*.code-workspace
+
+# ==========================================
+# Environment variables / Secrets
+# ==========================================
+
+.env
+.env.*
+!.env.example
+!.env.template
+
+secrets.json
+appsettings.*.local.json
+appsettings.*.Development.json
+
+# ASP.NET Core HTTPS development certificates
+*.pfx
+*.p12
+*.key
+*.pem
+
+# ==========================================
+# Docker / Local infrastructure
+# ==========================================
+
+# Local database and service volumes
+postgres-data/
+rabbitmq-data/
+redis-data/
+pgadmin-data/
+
+# Docker overrides containing local configuration
+docker-compose.override.local.yml
+
+# ==========================================
+# Logs / Diagnostics
+# ==========================================
+
+*.log
+*.log.*
+*.trace
+*.dump
+*.dmp
+core
+
+# ==========================================
+# Operating systems
+# ==========================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# Temporary files
+# ==========================================
+
+*.bak
+*.old
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Coverage reports
+# ==========================================
+
+coverage/
+coverage.*
+*.coverage
+*.coveragexml
+TestResults/
+
+# ==========================================
+# Publish output
+# ==========================================
+
+publish/
+wwwroot/lib/

@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="coverlet.collector" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+		<PackageReference Include="xunit" />
+		<PackageReference Include="xunit.runner.visualstudio" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Using Include="Xunit" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\src\WebhookDeliveryPlatform.Api\WebhookDeliveryPlatform.Api.csproj" />
+		<ProjectReference Include="..\..\src\WebhookDeliveryPlatform.Worker\WebhookDeliveryPlatform.Worker.csproj" />
+		<ProjectReference Include="..\..\src\WebhookDeliveryPlatform.Core\WebhookDeliveryPlatform.Core.csproj" />
+	</ItemGroup>
+
+</Project>
