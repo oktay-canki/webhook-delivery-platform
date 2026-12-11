@@ -1,4 +1,3 @@
-
 using Serilog;
 using WebhookDeliveryPlatform.Core;
 using WebhookDeliveryPlatform.Worker.Extensions;
