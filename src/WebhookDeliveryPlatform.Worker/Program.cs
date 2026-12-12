@@ -1,5 +1,6 @@
 using Serilog;
 using WebhookDeliveryPlatform.Core;
+using WebhookDeliveryPlatform.Core.Infrastructure.Messaging;
 using WebhookDeliveryPlatform.Worker.Extensions;
 
 Log.Logger = new LoggerConfiguration()
@@ -23,6 +24,7 @@ try
     });
 
     builder.Services.AddCore();
+    builder.Services.AddRabbitMq();
     builder.Services.AddWorkerServices();
 
     builder.Services.Configure<HostOptions>(options =>

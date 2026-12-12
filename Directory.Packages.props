@@ -13,6 +13,8 @@
 		<PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
 		<PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
 
+		<PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
+
 		<!-- Security: GHSA-jhxf-6qff-p2jg (CVE-2026-128145), fixed in 11.0.1 -->
 		<PackageVersion Include="System.Text.Json" Version="11.0.1" />
 
