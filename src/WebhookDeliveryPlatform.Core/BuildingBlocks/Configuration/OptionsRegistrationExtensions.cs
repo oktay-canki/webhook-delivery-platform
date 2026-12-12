@@ -7,34 +7,6 @@ public static class OptionsRegistrationExtensions
     public static IServiceCollection AddPlatformOptions(this IServiceCollection services)
     {
         services
-            .AddOptions<DatabaseOptions>()
-            .BindConfiguration(DatabaseOptions.SectionName)
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.ConnectionString),
-                "Database connection string is required.")
-            .ValidateOnStart();
-
-        services
-            .AddOptions<RabbitMqOptions>()
-            .BindConfiguration(RabbitMqOptions.SectionName)
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.HostName),
-                "RabbitMQ hostname is required.")
-            .Validate(
-                options => options.Port is >= 1 and <= 65535,
-                "RabbitMQ port must be between 1 and 65535.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.UserName),
-                "RabbitMQ username is required.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.Password),
-                "RabbitMQ password is required.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.VirtualHost),
-                "RabbitMQ virtual host is required.")
-            .ValidateOnStart();
-
-        services
             .AddOptions<RedisOptions>()
             .BindConfiguration(RedisOptions.SectionName)
             .Validate(

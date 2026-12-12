@@ -1,0 +1,31 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using WebhookDeliveryPlatform.Core.BuildingBlocks.Configuration;
+
+namespace WebhookDeliveryPlatform.Core.Infrastructure.Persistence;
+
+public static class PersistenceDependencyInjection
+{
+    public static IServiceCollection AddPersistence(this IServiceCollection services)
+    {
+        services
+            .AddOptions<DatabaseOptions>()
+            .BindConfiguration(DatabaseOptions.SectionName)
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                "Database connection string is required.")
+            .ValidateOnStart();
+
+        services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+        {
+            var databaseOptions = serviceProvider
+                .GetRequiredService<IOptions<DatabaseOptions>>()
+                .Value;
+
+            options.UseNpgsql(databaseOptions.ConnectionString);
+        });
+
+        return services;
+    }
+}
