@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using WebhookDeliveryPlatform.Core.BuildingBlocks.Configuration;
 using WebhookDeliveryPlatform.Core.Infrastructure.Persistence;
+using WebhookDeliveryPlatform.Core.Infrastructure.Redis;
 
 
 namespace WebhookDeliveryPlatform.Core;
@@ -11,6 +12,7 @@ public static class DependencyInjection
     {
         services.AddPlatformOptions();
         services.AddPersistence();
+        services.AddRedis();
 
         return services;
     }

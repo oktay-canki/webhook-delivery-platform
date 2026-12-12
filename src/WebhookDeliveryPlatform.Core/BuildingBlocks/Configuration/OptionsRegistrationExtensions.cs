@@ -7,17 +7,6 @@ public static class OptionsRegistrationExtensions
     public static IServiceCollection AddPlatformOptions(this IServiceCollection services)
     {
         services
-            .AddOptions<RedisOptions>()
-            .BindConfiguration(RedisOptions.SectionName)
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.ConnectionString),
-                "Redis connection string is required.")
-            .Validate(
-                options => !string.IsNullOrWhiteSpace(options.InstanceName),
-                "Redis instance name is required.")
-            .ValidateOnStart();
-
-        services
             .AddOptions<WebhookDeliveryOptions>()
             .BindConfiguration(WebhookDeliveryOptions.SectionName)
             .Validate(
