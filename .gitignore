@@ -134,3 +134,20 @@ TestResults/
 
 publish/
 wwwroot/lib/
+
+
+# ==========================================
+# AI / Agentic tools
+# ==========================================
+
+# OpenCode
+opencode.json
+opencode.jsonc
+.opencode/
+
+# AI agent instructions
+AGENTS.md
+AGENTS.local.md
+AGENTS.override.md
+
+docs/ai/*
