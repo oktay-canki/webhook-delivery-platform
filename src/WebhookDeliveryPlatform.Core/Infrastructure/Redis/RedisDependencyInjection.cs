@@ -31,7 +31,7 @@ public static class RedisDependencyInjection
             var configuration = ConfigurationOptions.Parse(
                 redisOptions.ConnectionString);
 
-            configuration.AbortOnConnectFail = false;
+            configuration.AbortOnConnectFail = redisOptions.AbortOnConnectFail;
 
             return ConnectionMultiplexer.Connect(configuration);
         });

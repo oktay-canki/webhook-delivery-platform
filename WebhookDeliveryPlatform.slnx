@@ -9,11 +9,21 @@
     <File Path=".env" />
     <File Path=".env.example" />
     <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
     <File Path="ARCHITECTURE.md" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
-    <File Path="docker-compose.override.yml" />
+    <File Path="docker-compose.override.local.yml" />
     <File Path="docker-compose.yml" />
+    <File Path="opencode.json" />
+  </Folder>
+  <Folder Name="/Solution Items/docs/" />
+  <Folder Name="/Solution Items/docs/ai/">
+    <File Path="docs/ai/DOMAIN_RULES.md" />
+    <File Path="docs/ai/IMPLEMENTATION_WORKFLOW.md" />
+    <File Path="docs/ai/INIT_PROMPT.md" />
+    <File Path="docs/ai/PROJECT_CONTEXT.md" />
+    <File Path="docs/ai/TECHNICAL_CONVENTIONS.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/WebhookDeliveryPlatform.Api/WebhookDeliveryPlatform.Api.csproj" />
