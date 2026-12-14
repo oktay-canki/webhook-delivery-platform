@@ -24,6 +24,7 @@ try
 
     builder.Services.AddCore();
     builder.Services.AddApiServices();
+    builder.Services.AddHealthChecks();
 
     builder.Services.Configure<HostOptions>(options =>
     {
