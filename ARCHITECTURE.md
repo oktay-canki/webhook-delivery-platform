@@ -96,7 +96,7 @@ The initial scope consists of four modules: `Accounts`, `Endpoints`, `Events`, a
 
 ## 3. Module Communication
 
-Modules communicate through **direct public contracts** and **in-process events**.
+Modules communicate through **direct public contracts** and **in-process application events**.
 
 ### Public Contracts
 
@@ -105,18 +105,23 @@ Modules communicate through **direct public contracts** and **in-process events*
 - Contract responses use DTOs rather than exposing internal domain entities.
 - Direct access to another module's repositories, database tables, or EF Core entities is prohibited.
 
-### In-Process Events
+### In-Process Application Events
 
-In-process events use a custom dispatcher implemented in `BuildingBlocks`.
+In-process application events provide lightweight communication between application components without introducing direct dependencies between their handlers and publishers.
 
-- Modules define and own their event types and handlers.
-- The dispatcher resolves handlers through dependency injection.
+The shared event abstractions and dispatcher are implemented in `BuildingBlocks`.
+
+- Modules define and own their application event types and handlers.
+- The dispatcher resolves registered handlers through dependency injection.
 - Dispatching is asynchronous, and the publisher awaits handler execution.
-- Multiple handlers execute sequentially.
-- Dispatching stops and the exception propagates if a handler fails.
-- Cancellation tokens are propagated to handlers.
+- Multiple handlers execute sequentially in registration order.
+- Dispatching stops if a handler fails, and the exception propagates to the publisher.
+- Cancellation tokens are passed to handlers, and cancellation is checked between handler executions.
+- Dispatching an event with no registered handlers completes successfully.
 
-In-process events are intended for lightweight application-level communication. Long-running or independently retryable work uses the Transactional Outbox and RabbitMQ instead.
+These application events are internal platform notifications. They are separate from customer-submitted webhook events handled by the Events module.
+
+In-process application events are intended for lightweight, in-process application-level communication. They do not provide persistence, delivery guarantees, or independent retries. Work that must survive process failures, cross process boundaries, or support independent retries uses the Transactional Outbox and RabbitMQ instead.
 
 ## 4. Database Architecture
 
