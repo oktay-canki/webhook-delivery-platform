@@ -23,6 +23,7 @@
     <File Path="docs/ai/IMPLEMENTATION_WORKFLOW.md" />
     <File Path="docs/ai/INIT_PROMPT.md" />
     <File Path="docs/ai/PROJECT_CONTEXT.md" />
+    <File Path="docs/ai/PROJECT_DOCUMENTATION.md" />
     <File Path="docs/ai/TECHNICAL_CONVENTIONS.md" />
   </Folder>
   <Folder Name="/src/">

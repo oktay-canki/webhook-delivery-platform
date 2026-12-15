@@ -2,161 +2,205 @@
 
 ## 1. Module Overview
 
-The **Endpoints** module manages webhook destination registrations—the URLs to which the platform will deliver webhook events on behalf of authenticated accounts. It acts as the registry and configuration store for all webhook destinations within the system.
+The **Endpoints** module manages webhook destination registrations—the URLs to which the platform delivers webhook events on behalf of authenticated accounts. It acts as the registry and configuration owner for webhook destinations within the system.
 
-This module addresses the core concern of destination management: registering, updating, pausing, and removing webhook endpoints. It ensures that every destination is properly validated against security policies (HTTPS requirement, SSRF protections) before it can receive any deliveries.
+This module addresses the core concern of destination management: registering, updating, pausing, and removing webhook endpoints. It ensures that destination configuration satisfies the platform's security and business rules before an endpoint can be used.
 
-The scope includes endpoint lifecycle management, signing secret generation for message authentication, and state control (Active/Inactive). The module does not process deliveries or determine which events to send—it merely defines where deliveries should be sent when matching subscriptions exist in the Events module.
+The scope includes endpoint lifecycle management, signing secret generation and storage, and state control (`Active` / `Inactive`). The module does not process deliveries or determine which events an endpoint receives. Subscription management and event matching belong to the Events module.
 
 ## 2. Core Responsibilities
 
 ### Endpoint Registration
+
 - **Create**: Accept new webhook destination URLs belonging to an authenticated account.
-- **Validate Destinations**: Enforce security rules at registration and update time:
-  - HTTPS is required for production environments
-  - Private, loopback, link-local addresses are rejected (SSRF prevention)
-  - Redirects are restricted to prevent bypassing destination checks
-- **Sign Secret Generation**: Generate and store encrypted signing secrets for each endpoint. Secrets are never returned in API responses except where explicitly configured.
+- **Validate Destinations**: Enforce destination configuration rules during registration and updates:
+  - Enforce the platform's HTTPS policy.
+  - Reject private, loopback, link-local, and otherwise disallowed destination addresses.
+  - Apply URL and hostname validation rules.
+  - Ensure destination validation cannot be bypassed through redirects or DNS resolution behavior.
+- **Signing Secret Generation**: Generate and securely store signing secrets for endpoints. Secrets must not be persisted or exposed in plaintext beyond the operations that explicitly require them.
+
+Destination validation during registration is not sufficient to prevent SSRF. The Deliveries module must also enforce network-level destination restrictions when establishing outbound connections.
 
 ### Endpoint State Management
-- **Lifecycle Control**: Transitions endpoints between `Active` and `Inactive` states. Inactive endpoints cannot receive new deliveries, but existing pending attempts continue processing.
-- **Soft Deletion**: Removes endpoints via a `DeletedAt` timestamp for auditability while preserving historical records.
-- **Ownership Enforcement**: Only the account owning an endpoint can manage it (update, pause, delete).
+
+- **Lifecycle Control**: Transition endpoints between `Active` and `Inactive` states.
+- **Inactive Endpoints**: Inactive endpoints must not receive new deliveries. The handling of deliveries already created or pending must follow the platform's defined delivery lifecycle rules.
+- **Soft Deletion**: Remove endpoints using a `DeletedAt` timestamp where historical records and referential integrity need to be preserved.
+- **Ownership Enforcement**: Only the account that owns an endpoint can manage it, including updating, pausing, and deleting it.
 
 ### Signing Support
-- Provides signing secrets that are used by delivery workers to authenticate incoming webhook signatures (HMAC-SHA256).
-- Secrets are encrypted at rest and managed securely within the module.
+
+- Generate and manage signing secrets used to authenticate webhook requests.
+- Provide authorized application-level access to signing secrets for delivery execution.
+- Protect secrets at rest using encryption and prevent accidental exposure through API responses, logs, or error messages.
+- Support secret rotation according to the platform's defined lifecycle and compatibility rules.
 
 ### What Belongs Elsewhere
-- **Event Content**: The module knows destination URLs but does not inspect or validate event payloads—that's handled elsewhere.
-- **Delivery Execution**: Processing HTTP requests, retries, and delivery state updates belong to the Deliveries module.
-- **Subscription Matching**: Determining which events an endpoint receives belongs to the Events module; Endpoints only provides the list of subscribed event types for each destination.
+
+- **Event Content**: The module manages destination configuration but does not inspect or validate customer event payloads.
+- **Subscription Management**: The Events module owns event subscriptions and determines which event types an endpoint receives.
+- **Delivery Execution**: Sending HTTP requests, recording attempts, managing retries, and updating delivery state belong to the Deliveries module.
+- **Outbound Network Security**: The Deliveries module must enforce SSRF protections at connection time. Endpoint registration validation does not replace these protections.
 
 ## 3. Architectural Structure
 
-The Endpoints module follows Clean Architecture:
+The Endpoints module follows Clean Architecture.
 
 ### Domain Layer (`Domain`)
-Contains pure domain models and business rules:
-- `Endpoint` entity with fields: URL, signing secret reference, account reference, state, deletion timestamp
-- Value objects such as `EndpointId`, `EventTypeId`, destination validation rules
-- Business rules enforcing URL format, HTTPS requirement, SSRF restrictions, redirect limitations
+
+Contains endpoint domain models and business rules:
+
+- `Endpoint` entity, including destination URL, account reference, state, and deletion timestamp.
+- Endpoint-specific value objects and identifiers, such as `EndpointId` and `EndpointUrl`.
+- Domain rules governing endpoint lifecycle and valid state transitions.
+- Business invariants that can be enforced independently of infrastructure.
+
+URL parsing and basic format rules may be represented in domain value objects. Network-dependent security checks, such as DNS resolution and resolved IP address validation, belong outside the domain layer.
 
 ### Application Layer (`Application`)
-Contains use cases and public contracts:
-- Repository interface for CRUD operations (`IEndpointRepository`)
-- Service interfaces for endpoint management (`IEndpointService`)
-- DTOs for API responses (endpoint summary without secret exposure)
-- Validation logic using FluentValidation for URL format, state transitions, ownership checks
+
+Contains endpoint use cases and public application contracts:
+
+- Commands and queries for endpoint management.
+- Repository abstractions used by endpoint application logic.
+- Application services and contracts exposed to other modules where necessary.
+- DTOs for endpoint data exposed through the API or internal application contracts.
+- Application-level validation, including ownership checks and coordination of destination security validation.
+
+Signing secret access should be exposed through a narrowly scoped application contract when another module requires it. Internal repositories and domain entities should not be exposed across module boundaries.
 
 ### Infrastructure Layer (`Infrastructure`)
+
 Contains persistence and external integration implementations:
-- EF Core entity configurations mapping `Endpoint` to database table
-- Repository implementation using shared `AppDbContext`
-- DI registration and configuration binding for endpoint-specific options
-- Cryptographic operations for secret generation/storage (if not handled externally)
+
+- EF Core entity configurations mapping endpoint entities to the shared database.
+- Repository implementations using the shared `AppDbContext`.
+- DI registration and configuration binding for endpoint-specific options.
+- Cryptographic implementations for signing secret generation, encryption, and retrieval.
+- Implementations of infrastructure-dependent destination validation where required.
 
 ### Dependency Direction
-```
+
+```text
 Domain ← Application ← Infrastructure
 ```
-No circular dependencies. Each layer only references inner layers.
+
+Dependencies point inward. Domain has no dependency on Application or Infrastructure, and Application does not depend on Infrastructure implementations.
 
 ## 4. Module Boundaries and Interactions
 
 ### Interaction with Other Modules
-- **Accounts**: Receives `AccountId` from authentication middleware. Ownership checks (`endpoint.AccountId == request.AccountId`) are enforced here before any modification is allowed.
-- **Events**: Subscriptions reference endpoint identifiers, but subscription matching logic lives entirely in the Events module. This module only stores which event types each endpoint subscribes to (if such metadata is tracked at this layer).
-- **Deliveries**: No direct repository access. The Delivery module uses the `AppDbContext` directly for delivery claims and state updates; it queries Endpoints through shared DbContext, not through an interface owned by this module.
+
+- **Accounts**: Receives the authenticated `AccountId` through the application/API boundary. The Endpoints module enforces ownership by verifying that the endpoint belongs to the authenticated account before allowing account-scoped operations.
+- **Events**: The Events module owns subscriptions and event-to-endpoint matching. It references endpoint identifiers through appropriate application contracts rather than accessing Endpoints internals.
+- **Deliveries**: The Deliveries module needs destination configuration and signing secrets when executing webhook requests. It obtains the required information through public application contracts exposed by Endpoints. It must not access endpoint repositories, entities, or tables directly.
 
 ### Public Contracts
-Exposed application interfaces:
-- `IEndpointCommand<T>` hierarchy (create, update, delete)
-- `IEndpointQuery<T>` or query services as needed
-- `ISigningSecretProvider` for retrieving secrets (optional external interface)
 
-No repositories, entities, or validation logic are public outside the platform.
+The module may expose application-level contracts for operations required by other modules, such as:
+
+- Endpoint lookup for delivery execution.
+- Retrieval of signing secrets through an appropriately restricted provider contract.
+- Endpoint state or availability information where required by another module's use cases.
+
+API-facing endpoint commands and queries remain internal to the module unless another module has a genuine application-level need for them.
+
+No domain entities, internal repositories, or infrastructure implementations are exposed outside the module.
 
 ### Loose Coupling Mechanisms
-- Endpoints module depends on `AccountId` context but not on any specific implementation.
-- Delivery workers reference destination URLs via direct queries against the shared DbContext, avoiding a tight coupling to an endpoint-specific repository interface.
-- Subscription state (event type bindings) may be persisted here or in the Events module; architectural decision depends on how subscription ownership is modelled.
+
+- The Endpoints module depends on the authenticated account context, not on a specific authentication implementation.
+- Other modules interact with endpoint data through public application contracts rather than shared database access.
+- Subscription state and event type bindings are owned by the Events module, not by Endpoints.
+- Signing secret retrieval is exposed through a narrowly scoped contract rather than exposing endpoint persistence or secret storage details.
+- Shared persistence infrastructure does not remove module ownership boundaries. Sharing `AppDbContext` does not authorize one module to access another module's internal data directly.
 
 ## 5. Development Guidelines
 
 ### Organization Conventions
-```
+
+Keep files organized by architectural layer and feature responsibility. The following is an illustrative structure, not a requirement to create every folder or type:
+
+```text
 Domain/
   Endpoint.cs
   EndpointState.cs
-  EventTypeId.cs
   ValueObjects/
-    EndpointUrl.cs (validation, format rules)
+    EndpointUrl.cs
 
 Application/
   Commands/
-    CreateEndpointCommand.cs
-    UpdateEndpointCommand.cs
-    PauseEndpointCommand.cs
-    DeleteEndpointCommand.cs
-    ValidateEndpointOwnershipHandler.cs
   Queries/
-    GetEndpointByIdQuery.cs
-    ListEndpointsForAccountQuery.cs
+  Contracts/
   Repositories/
-    IEndpointRepository.cs
-    ISubscriptionRepository.cs (if subscription data is tracked here)
   Dtos/
-    EndpointSummaryDto.cs
-    CreateEndpointDto.cs
 
 Infrastructure/
   Persistence/
     Configurations/
-      EndpointConfiguration.cs
-      SubscriptionConfiguration.cs
+  Security/
   DependencyInjection.cs
 ```
 
 ### Separation of Concerns
-- **Domain**: Entity lifecycle methods (e.g., `Activate()`, `Deactivate()`), validation invariants on URL format, ownership rules.
-- **Application**: Command handlers, query services, DTO mappings, business-level validation using FluentValidation.
-- **Infrastructure**: EF Core configurations, repository implementations, connection strings, encryption key management.
+
+- **Domain**: Endpoint lifecycle behavior, valid state transitions, and domain invariants.
+- **Application**: Endpoint use cases, ownership enforcement, application contracts, and coordination of validation and persistence.
+- **Infrastructure**: EF Core configurations, repository implementations, cryptographic operations, encryption key integration, and external security checks.
 
 ### Naming Conventions
-- Entities are singular (`Endpoint`, `Subscription`)
-- Commands follow imperative naming (`CreateEndpointCommand`)
-- Dto types use `Dto` suffix and avoid duplication of entity properties not exposed to clients
+
+- Entities are singular (`Endpoint`).
+- Commands use imperative naming (`CreateEndpointCommand`).
+- DTO types use the `Dto` suffix and expose only data appropriate for their intended consumers.
+- Public application contracts should describe the capability they expose without leaking internal implementation details.
 
 ### DI and Configuration
-- Module-specific options define defaults for endpoint behavior (retry limits, secret rotation policies if tracked here)
-- Binding configuration from environment variables or appsettings.json
-- DI registration scopes endpoints repositories as scoped to the DB context lifetime
+
+- Module-specific options define endpoint-related behavior, such as destination security policies and signing secret configuration.
+- Configuration is bound through the module's composition root.
+- Endpoint repositories and other database-dependent services are scoped to the `AppDbContext` lifetime.
+- Cryptographic keys and encryption configuration must be supplied through secure configuration or an appropriate secret-management mechanism.
 
 ## 6. Architectural Constraints and Principles
 
 ### Clean Architecture Adherence
-- Pure domain logic is framework-agnostic and testable without infrastructure.
-- Application layer exposes contracts that Infrastructure implements.
-- Infrastructure contains all framework-specific code (EF Core, Serilog).
+
+- Domain logic remains framework-agnostic and testable without infrastructure.
+- Application defines use cases and contracts; Infrastructure implements persistence and external integrations.
+- Framework-specific code, including EF Core and cryptographic infrastructure, stays outside Domain.
 
 ### Dependency Restrictions
-- No external packages unless the feature specifically requires them (e.g., cryptography for secret storage).
-- No direct references to other modules' internal layers; shared `AppDbContext` is the cross-cutting access point.
-- Module compiles independently of platform-specific settings except those explicitly configured.
+
+- No direct references to other modules' internal layers, entities, or repositories.
+- Cross-module interactions use public application contracts.
+- Shared `AppDbContext` is a persistence mechanism, not permission to bypass module boundaries.
+- Shared technical abstractions belong in `Core/BuildingBlocks` when they are genuinely platform-wide concerns.
+- Avoid adding dependencies unless a feature requires them.
 
 ### Persistence Conventions
-- Uses shared `AppDbContext` with schema-defined tables (`endpoints`, `subscriptions` if tracked here)
-- Migrations are managed in Core/Infrastructure/Persistence, not within the module folder
-- Soft deletion uses a standard `DeletedAt` pattern consistent across modules
+
+- Uses the shared `AppDbContext` for endpoint persistence.
+- Endpoint tables and related persistence configuration follow the platform's database conventions.
+- Migrations are managed through the platform's centralized persistence infrastructure.
+- Soft deletion follows the platform's established `DeletedAt` conventions where applicable.
+- Signing secrets must be encrypted before persistence and must never be stored as plaintext.
 
 ### Exception Handling and Logging
-- Throws platform exceptions for business errors (`ValidationException`, custom domain exceptions)
-- Logs with structured properties (endpoint ID, account ID, operation)
-- Never logs signing secrets or sensitive payload data
+
+- Use the platform's established exception and validation conventions for business and application errors.
+- Log structured properties such as endpoint ID, account ID, and operation.
+- Never log signing secrets, encryption keys, or sensitive request data.
+- Avoid exposing internal exception details through API responses.
 
 ### Security Principles
-- URL validation enforces HTTPS requirement in production mode
-- SSRF protections are enforced at both registration and connection time
-- Secrets are encrypted before persistence; never exposed in API responses
-- Ownership checks occur before any write operation on the endpoint entity
+
+- Enforce the platform's HTTPS policy for endpoint destinations.
+- Validate URLs and reject disallowed destination addresses during registration and updates.
+- Enforce SSRF protections again when outbound connections are established, including protection against DNS rebinding and redirects that lead to disallowed destinations.
+- Do not rely exclusively on registration-time DNS resolution to establish that a destination is safe.
+- Signing secrets are encrypted at rest and never exposed through ordinary API responses.
+- If the product supports revealing a secret during creation or rotation, make that an explicit, restricted operation rather than a general endpoint retrieval behavior.
+- Enforce account ownership before allowing endpoint modifications.
+- Keep secret retrieval restricted to the application flows that require it.

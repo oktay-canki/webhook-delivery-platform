@@ -2,98 +2,157 @@
 
 ## 1. Module Overview
 
-The **Events** module is the central hub for event ingestion, subscription management, and matching logic within the Webhook Delivery Platform. It owns the lifecycle of webhook events from submission to delivery creation—including determining which endpoints should receive each event based on subscription rules.
+The **Events** module is the central hub for customer event ingestion, subscription management, and subscription matching within the Webhook Delivery Platform. It owns the lifecycle of customer-submitted webhook events and determines which endpoints should receive each event based on subscription rules.
 
 This module addresses two critical business concerns:
-1. **Event Ingestion**: Accepting and persisting events submitted by external clients with proper idempotency guarantees.
-2. **Subscription Matching**: Deciding which endpoints (and thus deliveries) correspond to each ingested event.
 
-The scope is intentionally focused on the event pipeline itself. The module does not process deliveries, execute HTTP requests, or manage delivery retries—those belong to the Deliveries module. It also does not manage endpoint configurations; it only uses endpoint identifiers stored elsewhere for matching purposes.
+1. **Event Ingestion**: Accepting and persisting events submitted by authenticated clients with proper idempotency guarantees.
+2. **Subscription Matching**: Determining which endpoints are subscribed to each ingested event and coordinating the creation of corresponding deliveries.
+
+The scope is intentionally focused on the event pipeline itself. The module does not execute HTTP requests, process delivery attempts, or manage delivery retries—those responsibilities belong to the Deliveries module. It also does not manage endpoint configuration; that belongs to the Endpoints module.
+
+Customer-submitted webhook events are distinct from internal application events used for in-process communication between application components. The latter are shared technical infrastructure provided through `Core/BuildingBlocks`.
 
 ## 2. Core Responsibilities
 
 ### Event Ingestion
-- **Reception**: Accept individual event submissions via authenticated API calls.
-- **Idempotency Handling**: Enforce idempotency key uniqueness per account. Reusing a key returns the original event ID; mismatched payloads with reused keys are rejected.
-- **Persistence**: Store events atomically with any associated Outbox messages and delivery references (via Unit of Work).
-- **Metadata Capture**: Record `eventType`, timestamp, source information, and payload.
+
+- **Reception**: Accept individual event submissions through authenticated API operations.
+- **Idempotency Handling**: Enforce idempotency key uniqueness per account.
+  - Reusing a key with the same payload returns the original event rather than creating a duplicate.
+  - Reusing a key with a different payload is rejected.
+  - Idempotency must be enforced atomically to prevent concurrent requests from creating duplicates.
+- **Persistence**: Persist accepted events and coordinate delivery creation and Outbox records within the appropriate unit-of-work boundary.
+- **Metadata Capture**: Record event type, timestamp, account association, idempotency information, and payload.
+- **Payload Handling**: Persist customer payloads as JSON without interpreting their business-specific structure.
 
 ### Subscription Management
-- **Registration**: Create subscriptions that bind an endpoint to one or more event types (exact match or global wildcard `*`).
-- **Lifecycle Control**: Enable/disable subscriptions; disabled subscriptions do not participate in matching. Deleting a subscription removes it from future matches.
-- **Ownership Enforcement**: Subscriptions are owned by endpoints and accounts; only the owner can modify or remove them.
+
+- **Registration**: Create subscriptions that associate an endpoint with one or more event types.
+- **Matching Rules**: Support exact event type matching and the global wildcard `*`, which matches any event type.
+- **Lifecycle Control**: Enable and disable subscriptions. Disabled subscriptions do not participate in matching. Deleted subscriptions are excluded from future matches.
+- **Ownership Enforcement**: Ensure subscriptions belong to the appropriate account and endpoint. Only the owning account can manage them.
 
 ### Event Matching
-- **Subscription Lookup**: Find all enabled subscriptions for an endpoint given its registered event types.
-- **Wildcard Support**: Support exact match and global wildcard `*` (which matches any event type). Namespace wildcards (e.g., `order.*`) are not supported in the initial design.
-- **Delivery Triggering**: For each enabled matching subscription, trigger a delivery creation—but do not execute the delivery itself.
+
+- **Subscription Lookup**: Find enabled subscriptions matching an ingested event's type.
+- **Wildcard Support**: Support exact matching and the global wildcard `*`.
+- **Namespace Wildcards**: Patterns such as `order.*` are not supported in the initial design.
+- **Delivery Creation**: Coordinate delivery creation for matching endpoints through the Deliveries module's public application contract.
+- **Separation from Execution**: Matching and delivery creation do not execute HTTP requests or manage delivery attempts.
 
 ### What Belongs Elsewhere
-- **Event Payload Processing**: The module persists payloads as opaque JSON without interpreting their structure.
-- **Delivery Execution**: Processing HTTP requests to endpoints belongs to the Worker/Deliveries module.
-- **Endpoint CRUD Operations**: Endpoint registration and management belong to the Endpoints module.
+
+- **Event Payload Processing**: Customer payloads are persisted as opaque JSON. Business-specific payload interpretation belongs to the consuming application or customer.
+- **Endpoint Management**: Endpoint registration, destination URL validation, signing secrets, and endpoint state belong to the Endpoints module.
+- **Delivery Lifecycle**: Delivery records, execution, retries, leases, and failure handling belong to the Deliveries module.
+- **Outbound HTTP Execution**: Actual webhook requests are executed by the Worker through the Deliveries module.
+- **Internal Application Events**: Shared dispatching abstractions belong in `Core/BuildingBlocks`; individual application events and their handlers belong to the application functionality that owns them.
 
 ## 3. Architectural Structure
 
-The Events module follows Clean Architecture:
+The Events module follows Clean Architecture.
 
 ### Domain Layer (`Domain`)
-Contains pure event-driven models and rules:
-- `Event` entity with idempotency key, event type, payload, timestamp, status
-- `Subscription` entity linking endpoint to event types with enabled/disabled state
-- Value objects such as `EventId`, `EventType`
-- Matching rules (exact match vs wildcard), payload validation (JSON schema if enforced)
+
+Contains event and subscription domain models and business rules:
+
+- `Event` entity representing a customer-submitted webhook event.
+- `Subscription` entity associating an endpoint with subscribed event types.
+- Value objects and identifiers such as `EventId`, `EventType`, and `IdempotencyKey`.
+- Subscription matching rules, including exact matching and global wildcard behavior.
+- Domain invariants governing event and subscription lifecycle.
+
+Payload format validation should ensure that submitted data is valid JSON and satisfies platform-level constraints. Business-specific JSON schema validation is not part of the initial design unless explicitly introduced as a requirement.
 
 ### Application Layer (`Application`)
-Contains use cases and public contracts:
-- Repository interfaces (`IEventRepository`, `ISubscriptionRepository`)
-- Service interfaces for event ingestion and subscription management
-- Command/Query handlers using CQRS or similar patterns
-- FluentValidation rules for idempotency, payload format, subscription ownership
+
+Contains event ingestion, subscription management, matching use cases, and public application contracts:
+
+- Commands and queries for event ingestion and subscription management.
+- Repository abstractions for Events-owned persistence.
+- Application services coordinating matching and delivery creation.
+- Public contracts required by other modules.
+- Application-level validation for idempotency, payload size and format, and subscription ownership.
+- Unit-of-work coordination for persistence operations that must succeed or fail together.
+
+The application layer coordinates with Endpoints and Deliveries through their public application contracts. It must not access their internal repositories or domain entities.
 
 ### Infrastructure Layer (`Infrastructure`)
+
 Contains persistence and operational implementations:
-- EF Core configurations for Event and Subscription entities
-- Repository implementations using shared `AppDbContext`
-- Outbox pattern implementation for reliable messaging (if tracked here)
-- DI registration and configuration binding
+
+- EF Core configurations for Event and Subscription entities.
+- Repository implementations using the shared `AppDbContext`.
+- Persistence support for idempotency constraints.
+- Integration with the shared unit-of-work abstraction.
+- DI registration and configuration binding.
+- Outbox persistence and integration where required by the event processing workflow.
 
 ### Dependency Direction
-```
+
+```text
 Domain ← Application ← Infrastructure
 ```
-All dependencies point inward, with no circular references.
+
+All dependencies point inward. Domain has no dependency on Application or Infrastructure, and Application does not depend on Infrastructure implementations.
 
 ## 4. Module Boundaries and Interactions
 
 ### Interaction with Other Modules
-- **Accounts**: Receives `AccountId` from authentication; enforces that idempotency keys are unique per account.
-- **Endpoints**: Queries endpoint existence via shared DbContext (or repository interface if defined as a contract). Ownership checks ensure an endpoint exists before creating a subscription.
-- **Deliveries**: Creates delivery records atomically in a transaction with the Event and Outbox messages, but never executes deliveries. The Deliveries module owns delivery lifecycle (processing, retries, failure handling).
-- **BuildingBlocks**: Shares exception types, unit of work interface, and in-process event dispatchers if applicable.
+
+- **Accounts**: Receives the authenticated `AccountId` through the application/API boundary. Event ingestion and subscription operations use this account context to enforce ownership and scope idempotency keys.
+- **Endpoints**: Subscription management requires endpoint validation and ownership verification. These operations use public application contracts exposed by Endpoints rather than accessing its repositories, entities, or tables directly.
+- **Deliveries**: The Events module determines which endpoints match an event and coordinates delivery creation through a public application contract. Deliveries owns delivery records and their lifecycle, including execution, retries, and failure handling.
+- **Core/BuildingBlocks**: Uses shared technical abstractions such as the unit-of-work interface and application event dispatcher where appropriate. These abstractions do not transfer ownership of business logic between modules.
 
 ### Public Contracts
-Exposed interfaces:
-- `IEventCommand<T>` hierarchy (submit event, cancel submission)
-- `ISubscriptionService` for managing subscriptions
-- `IEventMatchingService` for resolving which deliveries correspond to an event
 
-No internal repository implementations or EF Core configurations are public.
+The module may expose application-level contracts for capabilities required by other modules, such as:
+
+- Event submission and event lookup where required by platform workflows.
+- Subscription lookup or management where another module has a legitimate application-level need.
+- Event-to-endpoint matching where matching is required outside the module.
+
+The module also consumes public contracts exposed by Endpoints and Deliveries.
+
+Public contracts should represent application capabilities rather than expose internal repository interfaces, domain entities, or infrastructure implementations.
 
 ### Loose Coupling Mechanisms
-- Event persistence happens in its own transaction with Outbox messages; delivery creation references the new event but does not block on other operations.
-- Subscription state is independent of delivery processing (delivery state transitions do not affect subscriptions).
-- Matching logic is decoupled from HTTP transport: it accepts an `EventId` and produces a list of delivery IDs.
+
+- Event persistence, matching, and delivery creation are coordinated through application-level workflows.
+- Subscription state is independent of delivery processing. Delivery state transitions do not modify subscriptions.
+- Matching logic is independent of HTTP transport and delivery execution.
+- Cross-module interactions use public application contracts rather than direct database access.
+- Outbox records provide durable work distribution where processing must continue independently of the originating API request.
+- In-process application events provide lightweight notifications within a process; they do not replace the Outbox or provide durable delivery guarantees.
+
+### Transaction and Messaging Boundaries
+
+Event ingestion may require multiple related persistence operations:
+
+- Persisting the accepted event.
+- Creating delivery records for matching subscriptions.
+- Persisting Outbox messages required for subsequent background processing.
+
+When these operations must succeed or fail together, they should participate in the same database transaction through the shared unit-of-work boundary.
+
+The Events module coordinates the workflow, while each module retains ownership of its own domain behavior and persistence abstractions.
+
+RabbitMQ is used to distribute background work between processes. PostgreSQL remains the authoritative store for persisted event, delivery, and Outbox state. Message publication and consumption must account for retries and duplicate processing.
 
 ## 5. Development Guidelines
 
 ### Organization Conventions
-```
+
+Keep files organized by architectural layer and feature responsibility. The following is an illustrative structure, not a requirement to create every folder or type:
+
+```text
 Domain/
   Event.cs
   Subscription.cs
-  EventType.cs
   ValueObjects/
+    EventType.cs
     IdempotencyKey.cs
 
 Application/
@@ -106,11 +165,8 @@ Application/
     GetEventByIdQuery.cs
     ListSubscriptionsForEndpointQuery.cs
   Services/
-    EventMatchingService.cs
-    SubscriptionService.cs
+  Contracts/
   Repositories/
-    IEventRepository.cs
-    ISubscriptionRepository.cs
 
 Infrastructure/
   Persistence/
@@ -121,44 +177,79 @@ Infrastructure/
 ```
 
 ### Separation of Concerns
-- **Domain**: Entity behavior (e.g., `MarkSubmitted()`, transition guards), matching rules, idempotency enforcement logic.
-- **Application**: Command handling, payload validation using FluentValidation, DTO mappings for API responses, service interfaces.
-- **Infrastructure**: EF Core configurations, repository implementations, UnitOfWork integration, migration management.
+
+- **Domain**: Event and subscription behavior, lifecycle invariants, idempotency-related domain rules, and subscription matching rules.
+- **Application**: Command and query handling, payload validation, ownership enforcement, delivery creation coordination, and DTO mapping.
+- **Infrastructure**: EF Core configurations, repository implementations, persistence constraints, and Outbox integration.
 
 ### Naming Conventions
-- Commands use action verbs (`SubmitEvent`, `CreateSubscription`)
-- Queries are passive (`GetEventById`, `ListSubscriptions`)
-- Event types follow a consistent prefix or namespace convention (e.g., `Order.*` → `order.created`, `payment.completed`)
+
+- Commands use action-oriented names (`SubmitEvent`, `CreateSubscription`).
+- Queries describe the requested information (`GetEventById`, `ListSubscriptionsForEndpoint`).
+- Event types follow a consistent naming convention, such as `order.created` or `payment.completed`.
+- The global wildcard is represented by `*`. Namespace wildcard patterns such as `order.*` are not supported in the initial design.
 
 ### DI and Configuration
-- Module-specific configuration binds event processing defaults (timeout, max payload size)
-- Service lifetimes follow the platform pattern (scoped for repository-backed services, transient for command handlers)
-- Validation settings may live in options bound to `IOptions<T>`
+
+- Module-specific options define event processing constraints, such as maximum payload size and other ingestion limits.
+- Service lifetimes follow the platform's established conventions.
+- Repository-backed services are scoped to the `AppDbContext` lifetime.
+- Validation and configuration should use the platform's established options and validation patterns.
+- Module-specific application handlers and services are registered through the Events module's composition root.
 
 ## 6. Architectural Constraints and Principles
 
 ### Clean Architecture Adherence
-- Pure domain logic is framework-neutral and testable without EF Core or ASP.NET Core dependencies.
-- Application layer exposes contracts that Infrastructure implements.
-- Infrastructure contains all persistence-specific code.
+
+- Domain logic remains framework-agnostic and testable without EF Core or ASP.NET Core dependencies.
+- Application defines use cases and contracts; Infrastructure implements persistence and external integrations.
+- Infrastructure contains persistence-specific and framework-dependent code.
 
 ### Dependency Restrictions
-- No external packages unless specifically required for the feature (e.g., message signing libraries).
-- Compiles independently of delivery processing logic except via shared `AppDbContext`.
+
+- No direct references to other modules' internal layers, repositories, or domain entities.
+- Cross-module interactions use public application contracts.
+- Sharing `AppDbContext` does not authorize direct access to another module's tables or persistence abstractions.
+- The Events module must not depend on delivery execution or HTTP transport implementations.
+- Shared technical abstractions belong in `Core/BuildingBlocks` when they are genuinely platform-wide concerns.
 - No circular references between modules.
 
 ### Persistence Conventions
-- Uses shared `AppDbContext` with tables defined in Core/Infrastructure/Persistence (`events`, `subscriptions`)
-- Outbox records (if tracked here) persist in the same schema namespace
-- Migrations managed centrally; module folder does not contain migration scripts
+
+- Uses the shared `AppDbContext` for Events-owned persistence.
+- Event and subscription tables follow the platform's database and schema conventions.
+- Idempotency uniqueness must be enforced at the persistence boundary to remain safe under concurrent requests.
+- Outbox records participate in the appropriate transaction when they represent work resulting from event ingestion.
+- Migrations are managed centrally through the platform's persistence infrastructure.
 
 ### Exception Handling and Logging
-- Throws platform exceptions for domain errors (idempotency violations, payload mismatches)
-- Logs with event ID, account ID, operation type using Serilog
-- Never logs full payloads or sensitive identifiers beyond `EventId`
+
+- Use the platform's established exception and validation conventions for business and application errors, including idempotency conflicts and invalid submissions.
+- Log structured properties such as event ID, account ID, and operation type.
+- Never log full customer payloads, signing secrets, or other sensitive data.
+- Avoid exposing internal exception details through API responses.
 
 ### Security Principles
-- Enforce idempotency at the ingestion boundary to prevent duplicate processing
-- Ownership checks occur before any subscription modification
-- Payloads are persisted as raw JSON without interpretation (no schema enforcement unless explicitly required)
-- Idempotency keys are scoped per account; reusing a key with a different payload is rejected
+
+- Enforce account ownership and authorization before subscription modifications.
+- Scope idempotency keys to the authenticated account.
+- Reject reuse of an idempotency key with a different payload.
+- Validate payload format and enforce configured payload size limits.
+- Persist customer payloads as JSON without interpreting their business-specific structure.
+- Avoid logging sensitive payload data or exposing internal identifiers unnecessarily.
+- Do not bypass Endpoints ownership and validation rules or Deliveries execution security through direct database access.
+
+### Application Events and Customer Events
+
+The Events module manages customer-submitted webhook events. These are business data persisted by the platform and eventually associated with deliveries.
+
+Application events are a separate technical mechanism:
+
+- `IApplicationEvent` represents an in-process application notification.
+- `IApplicationEventHandler<TEvent>` defines a handler for an application event.
+- `IApplicationEventDispatcher` dispatches application events to registered handlers.
+- The shared dispatcher implementation and abstractions belong in `Core/BuildingBlocks`.
+- Events owned by this module may be published as application events when other in-process application components need notification.
+- Application event dispatch is not durable and does not replace transactional Outbox messaging.
+
+Use the Outbox and RabbitMQ when work must survive process restarts, cross process boundaries, or be retried independently.
