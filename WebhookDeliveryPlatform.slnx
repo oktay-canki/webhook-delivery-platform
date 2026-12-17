@@ -1,7 +1,10 @@
 <Solution>
   <Folder Name="/Scripts/">
+    <File Path="scripts/add-migration.ps1" />
+    <File Path="scripts/database-update.ps1" />
     <File Path="scripts/start-dev.ps1" />
     <File Path="scripts/stop-dev.ps1" />
+    <File Path="scripts/verify.ps1" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".dockerignore" />
