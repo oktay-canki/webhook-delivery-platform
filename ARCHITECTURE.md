@@ -12,87 +12,12 @@ The application follows **Modular Monolith** and **Clean Architecture** principl
 
 ## 2. Business Modules
 
-The initial scope consists of four modules: `Accounts`, `Endpoints`, `Events`, and `Deliveries`.
+The initial scope consists of four modules. Business rules are defined in `docs/ai/DOMAIN_RULES.md`.
 
-### Accounts
-
-**Responsibility:** Manage accounts and their API credentials.
-
-**Business Rules:**
-
-- Accounts are provisioned manually; public registration is not initially supported.
-- Accounts have two states: `Active` and `Inactive`. New accounts are created as `Active`.
-- Inactive accounts cannot authenticate, regardless of their API key status.
-- Accounts cannot be deleted initially.
-- An account can have multiple active API keys. Each key belongs to exactly one account.
-- API keys are stored as cryptographic hashes, never as plaintext.
-- API keys do not expire automatically and can be revoked independently.
-- Revoked keys cannot authenticate subsequent requests.
-- Rotating a key does not automatically invalidate existing keys.
-
-**Integration:**
-
-- The API handles HTTP authentication and uses the Accounts module to validate API keys.
-- Authenticated requests carry an `AccountId`.
-- Other modules enforce account ownership through their own business rules.
-
-### Endpoints
-
-**Responsibility:** Manage webhook destinations registered by accounts.
-
-**Business Rules:**
-
-- Every endpoint belongs to an account. Accounts can only manage their own endpoints.
-- Each endpoint has an independent signing secret, generated at registration.
-- Signing secrets are encrypted at rest and never exposed in ordinary API responses.
-- HMAC-SHA256 is used to sign outgoing webhook requests.
-- Production destinations must use HTTPS.
-- Private, loopback, and link-local destinations are rejected.
-- Destination restrictions are enforced during outgoing connections as well as registration to protect against SSRF and DNS rebinding.
-- Redirects are restricted to prevent bypassing destination validation.
-- Endpoints have two operational states: `Active` and `Inactive`. Inactive endpoints cannot receive new deliveries.
-- Deletion uses soft deletion (`DeletedAt`) to preserve historical records.
-
-### Events
-
-**Responsibility:** Handle event ingestion, persistence, subscriptions, and event-to-subscription matching.
-
-**Business Rules:**
-
-- Events are submitted individually through authenticated API requests.
-- Each event receives a platform-generated unique ID.
-- Clients provide idempotency keys, unique within an account.
-- Reusing an idempotency key does not create another event or its deliveries; the original event ID is returned.
-- Reusing an idempotency key with a different payload is rejected.
-- Event metadata includes an `eventType`.
-- Payloads accept arbitrary valid JSON and are treated as opaque data.
-- Subscriptions belong to individual endpoints and specify the event types they receive.
-- Matching supports exact event types and a global wildcard (`*`). Namespace wildcards such as `order.*` are not initially supported.
-- Subscriptions can be enabled or disabled. Disabled subscriptions do not receive new events.
-- Deleting a subscription removes it from future matching.
-
-### Deliveries
-
-**Responsibility:** Manage reliable asynchronous webhook delivery.
-
-**Business Rules:**
-
-- Each matching subscription produces an independent delivery.
-- Deliveries have five states: `Pending`, `Processing`, `Succeeded`, `RetryScheduled`, and `Failed`.
-- Any HTTP 2xx response is considered successful.
-- Connection failures, DNS failures, timeouts, HTTP 408, 429, and 5xx responses are retryable.
-- Other HTTP 4xx responses are treated as permanent failures by default.
-- Automatic retries use exponential backoff with jitter.
-- The maximum attempt count is 8, including the initial attempt.
-- The initial retry delay is 5 seconds, with a maximum delay of 3600 seconds.
-- Valid `Retry-After` headers are respected.
-- Retry scheduling is managed through PostgreSQL.
-- Processing deliveries use database-backed leases so abandoned work can be recovered.
-- Exhausted retries result in a permanently failed delivery.
-- Manual replay creates a new delivery linked to the original. The original delivery and its attempt history remain unchanged.
-- Delivery records and attempt histories are retained indefinitely.
-- Accounts can inspect delivery status, attempts, HTTP responses, and failure information. Access must enforce account ownership.
-- Response bodies and headers have size limits and must not expose sensitive information.
+- **Accounts:** accounts and API credentials. The API authenticates requests by validating keys through this module; authenticated requests carry an `AccountId`, and other modules enforce ownership.
+- **Endpoints:** webhook destinations, signing secrets, and destination security.
+- **Events:** ingestion, persistence, subscriptions, and matching.
+- **Deliveries:** asynchronous delivery, retries, replay, and history.
 
 ## 3. Module Communication
 

@@ -11,4 +11,8 @@ public interface IAccountService
     Task<AccountDto?> GetByIdAsync(
         Guid accountId,
         CancellationToken cancellationToken = default);
+
+    Task<AccountDto> CreateAsync(
+        string name,
+        CancellationToken cancellationToken = default);
 }
