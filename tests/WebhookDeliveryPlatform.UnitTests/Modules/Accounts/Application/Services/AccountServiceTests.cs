@@ -1,5 +1,7 @@
+
 using Moq;
 using WebhookDeliveryPlatform.Core.BuildingBlocks.Application;
+using WebhookDeliveryPlatform.Core.BuildingBlocks.Exceptions;
 using WebhookDeliveryPlatform.Core.Modules.Accounts.Application.Contracts;
 using WebhookDeliveryPlatform.Core.Modules.Accounts.Application.Services;
 using WebhookDeliveryPlatform.Core.Modules.Accounts.Domain.Entities;
@@ -68,15 +70,14 @@ public class AccountServiceTests
     public async Task GetByIdAsync_WhenAccountExists_ReturnsMappedDto()
     {
         // Arrange
-        var accountId = Guid.NewGuid();
         var account = new Account("Test Account");
 
         _accountRepositoryMock
-            .Setup(x => x.GetByIdAsync(accountId, It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetByIdAsync(account.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(account);
 
         // Act
-        var result = await _sut.GetByIdAsync(accountId);
+        var result = await _sut.GetByIdAsync(account.Id);
 
         // Assert
         Assert.NotNull(result);
@@ -85,7 +86,7 @@ public class AccountServiceTests
         Assert.Equal(account.Status, result.Status);
 
         _accountRepositoryMock.Verify(
-            x => x.GetByIdAsync(accountId, It.IsAny<CancellationToken>()),
+            x => x.GetByIdAsync(account.Id, It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -134,7 +135,6 @@ public class AccountServiceTests
 
         // Assert
         Assert.NotNull(addedAccount);
-
         Assert.Equal(addedAccount.Id, result.Id);
         Assert.Equal(name, result.Name);
         Assert.Equal(AccountStatus.Active, result.Status);
@@ -147,6 +147,93 @@ public class AccountServiceTests
 
         _unitOfWorkMock.Verify(
             x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DeactivateAsync_WhenAccountExists_DeactivatesAccount()
+    {
+        // Arrange
+        var account = new Account("Test Account");
+
+        _accountRepositoryMock
+            .Setup(x => x.GetByIdAsync(account.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+
+        // Act
+        await _sut.DeactivateAsync(account.Id);
+
+        // Assert
+        Assert.Equal(AccountStatus.Inactive, account.Status);
+
+        _unitOfWorkMock.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DeactivateAsync_WhenAccountDoesNotExist_ThrowsNotFoundException()
+    {
+        // Arrange
+        var accountId = Guid.NewGuid();
+
+        _accountRepositoryMock
+            .Setup(x => x.GetByIdAsync(accountId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Account?)null);
+
+        // Act
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => _sut.DeactivateAsync(accountId));
+
+        // Assert
+        _unitOfWorkMock.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DeactivateAsync_WhenAccountIsAlreadyInactive_RemainsInactive()
+    {
+        // Arrange
+        var account = new Account("Test Account");
+        account.Deactivate();
+
+        _accountRepositoryMock
+            .Setup(x => x.GetByIdAsync(account.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+
+        // Act
+        await _sut.DeactivateAsync(account.Id);
+
+        // Assert
+        Assert.Equal(AccountStatus.Inactive, account.Status);
+
+        _unitOfWorkMock.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DeactivateAsync_PassesCancellationTokenToDependencies()
+    {
+        // Arrange
+        var account = new Account("Test Account");
+        using var cts = new CancellationTokenSource();
+
+        _accountRepositoryMock
+            .Setup(x => x.GetByIdAsync(account.Id, cts.Token))
+            .ReturnsAsync(account);
+
+        // Act
+        await _sut.DeactivateAsync(account.Id, cts.Token);
+
+        // Assert
+        _accountRepositoryMock.Verify(
+            x => x.GetByIdAsync(account.Id, cts.Token),
+            Times.Once);
+
+        _unitOfWorkMock.Verify(
+            x => x.SaveChangesAsync(cts.Token),
             Times.Once);
     }
 }
