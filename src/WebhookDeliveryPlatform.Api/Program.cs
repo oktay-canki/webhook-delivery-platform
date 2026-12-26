@@ -83,3 +83,5 @@ finally
     Log.Information("Application stopped");
     await Log.CloseAndFlushAsync();
 }
+
+public partial class Program;
