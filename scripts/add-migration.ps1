@@ -3,6 +3,8 @@ param(
     [string]$Name
 )
 
+$ErrorActionPreference = "Stop"
+
 $migrationsPath = "src/WebhookDeliveryPlatform.Core/Infrastructure/Persistence/Migrations"
 
 dotnet ef migrations add $Name `
