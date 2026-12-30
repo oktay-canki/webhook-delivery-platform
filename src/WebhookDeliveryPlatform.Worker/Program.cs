@@ -23,7 +23,7 @@ try
             .Enrich.WithProperty("Environment", builder.Environment.EnvironmentName);
     });
 
-    builder.Services.AddCore();
+    builder.Services.AddCore(builder.Configuration);
     builder.Services.AddRabbitMq();
     builder.Services.AddWorkerServices();
 

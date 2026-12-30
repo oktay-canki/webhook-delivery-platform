@@ -1,4 +1,3 @@
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -26,6 +25,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
     private Respawner _respawner = null!;
 
     public AppDbContext DbContext { get; private set; } = null!;
+
+    public TestCertificate Certificate { get; } = new();
 
     public string ConnectionString => _postgres.GetConnectionString();
 
@@ -78,13 +79,15 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
         await _redis.DisposeAsync();
         await _postgres.DisposeAsync();
+
+        Certificate.Dispose();
     }
 
     private static readonly ILoggerFactory _loggerFactory =
-    Microsoft.Extensions.Logging.LoggerFactory.Create(builder =>
-    {
-        builder.SetMinimumLevel(LogLevel.Warning);
-    });
+        Microsoft.Extensions.Logging.LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Warning);
+        });
 
     private static readonly ILogger _logger =
         _loggerFactory.CreateLogger("Testcontainers");

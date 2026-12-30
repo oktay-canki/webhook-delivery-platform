@@ -1,7 +1,5 @@
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 
 namespace WebhookDeliveryPlatform.IntegrationTests.Infrastructure;
 
@@ -12,17 +10,13 @@ public sealed class IntegrationTestFactory(IntegrationTestFixture fixture)
     {
         builder.UseEnvironment("Testing");
 
-        builder.ConfigureAppConfiguration((_, configuration) =>
-        {
-            configuration.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["Database:ConnectionString"] = fixture.ConnectionString,
+        builder.UseSetting("Database:ConnectionString", fixture.ConnectionString);
 
-                    ["Redis:ConnectionString"] = fixture.RedisConnectionString,
-                    ["Redis:InstanceName"] = "WebhookDeliveryPlatform:IntegrationTests:",
-                    ["Redis:AbortOnConnectFail"] = "false"
-                });
-        });
+        builder.UseSetting("Redis:ConnectionString", fixture.RedisConnectionString);
+        builder.UseSetting("Redis:InstanceName", "WebhookDeliveryPlatform:IntegrationTests:");
+        builder.UseSetting("Redis:AbortOnConnectFail", "false");
+
+        builder.UseSetting("DataProtection:CertificatePath", fixture.Certificate.PfxPath);
+        builder.UseSetting("DataProtection:CertificatePasswordFilePath", fixture.Certificate.PasswordPath);
     }
 }
