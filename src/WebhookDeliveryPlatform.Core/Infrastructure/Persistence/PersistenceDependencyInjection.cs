@@ -9,6 +9,9 @@ namespace WebhookDeliveryPlatform.Core.Infrastructure.Persistence;
 
 public static class PersistenceDependencyInjection
 {
+    /*
+        Important: Keep AppDbContextFactory in sync with AddPersistence
+    */
     public static IServiceCollection AddPersistence(this IServiceCollection services)
     {
         services

@@ -22,7 +22,7 @@ try
             .Enrich.WithProperty("Environment", builder.Environment.EnvironmentName);
     });
 
-    builder.Services.AddCore();
+    builder.Services.AddCore(builder.Configuration);
     builder.Services.AddApiServices();
     builder.Services.AddHealthChecks();
 
@@ -77,6 +77,7 @@ try
 catch (Exception exception)
 {
     Log.Fatal(exception, "Application terminated unexpectedly");
+    throw;
 }
 finally
 {

@@ -3,6 +3,7 @@
     <File Path="scripts/add-migration.ps1" />
     <File Path="scripts/database-update.ps1" />
     <File Path="scripts/normalize-migration-encoding.ps1" />
+    <File Path="scripts/remove-migration.ps1" />
     <File Path="scripts/start-dev.ps1" />
     <File Path="scripts/stop-dev.ps1" />
     <File Path="scripts/verify.ps1" />
